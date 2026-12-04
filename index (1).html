@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyFlow AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3ece0;--card:#fbf7ef;--tx:#2b2a1e;--mu:#6f6a55;--ln:#e0d5bc;--pr:#556b2f;--onpr:#fff;--sb:#4a5a26;--ac:#c9a227;--bad:#a8321f;--ok:#3f6b2a}
+@media(prefers-color-scheme:dark){:root{--bg:#1d2012;--card:#272b19;--tx:#efe8d6;--mu:#aaa68a;--ln:#3b4126;--pr:#a7b865;--onpr:#1d2012;--sb:#2d3419;--ac:#e0b954;--bad:#ff9a85;--ok:#a9cf7c}}
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo,Tahoma,sans-serif;background:var(--bg);color:var(--tx);display:flex;min-height:100vh}
+aside{width:210px;background:var(--sb);color:#f3ece0;border-inline-end:3px solid var(--ac);padding:20px 12px;position:sticky;top:0;height:100vh;flex-shrink:0}
+aside h1{font-size:20px;margin:0 8px 22px}
+aside button{display:block;width:100%;text-align:right;background:none;border:0;color:#f3ece0;opacity:.8;padding:11px 12px;border-radius:8px;font:inherit;cursor:pointer;margin-bottom:4px}
+aside button.on{background:rgba(255,255,255,.18);opacity:1;font-weight:700}
+main{flex:1;padding:24px;max-width:960px;min-width:0}
+h2{margin:0 0 16px;font-size:22px}h3{margin:0 0 10px;font-size:16px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.stat b{display:block;font-size:26px;color:var(--pr)}.stat span,.mu{color:var(--mu);font-size:13px}
+button.b,.card button{font:inherit;border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:7px 12px;border-radius:7px;cursor:pointer}
+button.p{background:var(--pr);color:var(--onpr);border-color:var(--pr)}button.d{color:var(--bad)}
+input,select,textarea{font:inherit;padding:8px;border:1px solid var(--ln);border-radius:7px;background:var(--bg);color:var(--tx);max-width:100%}
+textarea{width:100%;min-height:80px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar{height:8px;background:var(--ln);border-radius:5px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--pr)}
+.task{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-inline-start:5px solid var(--pr);background:var(--card);border-radius:8px;padding:10px 12px;margin-bottom:8px;border-top:1px solid var(--ln);border-bottom:1px solid var(--ln)}
+.task.dn{opacity:.55;text-decoration:line-through}
+.warn{border-color:var(--bad);color:var(--bad)}.good{border-color:var(--ok);color:var(--ok)}
+.chart{display:flex;gap:6px;align-items:flex-end;height:130px}.chart div{flex:1;text-align:center;font-size:11px;color:var(--mu);display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.chart i{display:block;border-radius:4px 4px 0 0;min-height:2px}
+.lec{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--ln)}.lec span{flex:1}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:9px 16px;border-radius:8px;display:none}
+pre{white-space:pre-wrap;font-family:inherit;line-height:1.8}
+@media(max-width:720px){body{flex-direction:column}aside{width:100%;height:auto;position:static;display:flex;flex-wrap:wrap;gap:4px;padding:10px}aside h1{width:100%;margin:0 0 6px}aside button{width:auto;margin:0}main{padding:14px}}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
+</style>
+</head>
+<body>
+<aside><h1>StudyFlow AI</h1><nav id="nav"></nav></aside>
+<main id="main"></main>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const D=864e5,pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>new Date(s+'T00:00:00');
+const t0f=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const hm=m=>{m=Math.round(m);const h=Math.floor(m/60),r=m%60;return (h?h+'س ':'')+(r||!h?r+'د':'')};
+const DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+let S=null;try{S=JSON.parse(localStorage.getItem('sf'))}catch(e){}
+S=S||{courses:[],set:{min:3,max:5,avg:4,rest:[5],mode:'seq',per:2},done:{},post:{}};
+const save=()=>{try{localStorage.setItem('sf',JSON.stringify(S))}catch(e){toast('تعذّر الحفظ في المتصفح')}};
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)}
+
+/* ---------- محرك الجدولة ---------- */
+const tl=c=>c.lectures.reduce((a,l)=>a+l.dur,0);
+const left=l=>Math.max(0,l.dur-(l.done||0));
+const rem=c=>c.lectures.reduce((a,l)=>a+left(l),0);
+const revMins=c=>Math.max(30,Math.round(tl(c)*0.2/15)*15);
+const sumv=o=>Object.values(o||{}).reduce((a,b)=>a+b,0);
+
+function plan(mx){
+  const t0=t0f(),tk=ymd(t0),st=S.set;
+  const act=S.courses.filter(c=>c.exam&&pd(c.exam)>t0);
+  const pend={};act.forEach(c=>pend[c.id]=c.lectures.filter(l=>left(l)>0).map(l=>({l,left:left(l)})));
+  const days=[],short={};
+  if(!act.length)return{days,short,act,tk};
+  const last=Math.max(...act.map(c=>+pd(c.exam)));
+  for(let d=new Date(t0);d<last;d.setDate(d.getDate()+1)){
+    const key=ymd(d);
+    let cap=st.rest.includes(d.getDay())?0:(mx?st.max:st.avg)*60;
+    const dn=S.done[key]||{};
+    if(key===tk)cap=Math.max(0,cap-sumv(dn));
+    const tasks=[];
+    const dte=c=>Math.round((pd(c.exam)-d)/D);
+    act.forEach(c=>{
+      const n=dte(c);if(n<1)return;
+      const R=revMins(c);let r=0;
+      if(n===2)r=Math.ceil(R/2);
+      else if(n===1)r=(+t0>=+pd(c.exam)-D)?R:R-Math.ceil(R/2);
+      if(r&&!(key===tk&&dn['r|'+c.id])){tasks.push({t:'r',c,mins:r,k:'r|'+c.id});cap=Math.max(cap-r,0)}
+    });
+    const nxt=c=>pend[c.id].find(h=>h.left>0&&!(key===tk&&S.post[h.l.id]===tk));
+    const put=(c,m)=>{let x=0;while(x<m){const h=nxt(c);if(!h)break;const g=Math.min(m-x,h.left);h.left-=g;x+=g;
+      const ex=tasks.find(t=>t.l===h.l);ex?ex.mins+=g:tasks.push({t:'l',c,l:h.l,mins:g,k:c.id+'|'+h.l.id})}return x};
+    let el=act.filter(c=>dte(c)>=3&&nxt(c));
+    if(st.mode==='cus')el.sort((a,b)=>(b.prio||2)-(a.prio||2)||pd(a.exam)-pd(b.exam)).splice(+st.per||2);
+    else el.sort((a,b)=>pd(a.exam)-pd(b.exam));
+    if(st.mode==='seq'){for(const c of el){if(cap<=0)break;cap-=put(c,cap)}}
+    else{let go=true;while(cap>0&&go){go=false;for(const c of el){if(cap<=0)break;
+      const u=put(c,Math.min(st.mode==='cus'?15*(c.prio||2):30,cap));if(u){cap-=u;go=true}}}}
+    days.push({date:key,d:new Date(d),tasks});
+  }
+  act.forEach(c=>{short[c.id]=pend[c.id].reduce((a,h)=>a+h.left,0)});
+  return{days,short,act,tk};
+}
+function best(){
+  let p=plan(false);
+  if(Object.values(p.short).some(v=>v>0)){p=plan(true);p.mx=true}
+  return p;
+}
+const isBad=p=>Object.entries(p.short).filter(([,v])=>v>0);
+
+/* ---------- الواجهات ---------- */
+let V='dash',TT=[];
+const NAV=[['dash','الرئيسية'],['today','مهام اليوم'],['courses','موادي'],['exams','الامتحانات والمراجعة'],['ai','المساعد'],['set','الإعدادات']];
+function render(){
+  $('#nav').innerHTML=NAV.map(([k,n])=>`<button data-a="nav" data-v="${k}" class="${V===k?'on':''}">${n}</button>`).join('');
+  $('#main').innerHTML=({dash:vDash,today:vToday,courses:vCourses,exams:vExams,ai:vAI,set:vSet})[V]();
+}
+function banner(p){
+  const bad=isBad(p);
+  if(bad.length){
+    const names=bad.map(([id,m])=>{const c=S.courses.find(x=>x.id===id);return `«${E(c.name)}»: ينقص ${hm(m)}`}).join('، ');
+    return `<div class="card warn"><b>الجدول غير ممكن بالإعدادات الحالية.</b><br>حتى مع الحد الأقصى (${S.set.max} ساعات يوميًا) ${names}. الحلول: ارفع الحد الأقصى، ألغِ أيام الراحة، أو انقل موعد الامتحان.</div>`;
+  }
+  return `<div class="card good"><b>الجدول ممكن.</b>${p.mx?' يحتاج الحد الأقصى للساعات في بعض الأيام.':' ضمن متوسط الساعات اليومية.'}</div>`;
+}
+function vDash(){
+  const cs=S.courses;
+  if(!cs.length)return `<h2>الرئيسية</h2><div class="card">لا توجد مواد بعد. افتح «موادي» وأضف أول مادة مع موعد امتحانها ومحاضراتها.</div>`;
+  const p=best(),tot=cs.reduce((a,c)=>a+tl(c),0),rm=cs.reduce((a,c)=>a+rem(c),0);
+  const pc=tot?Math.round((tot-rm)/tot*100):0;
+  const nx=cs.filter(c=>c.exam&&pd(c.exam)>=t0f()).sort((a,b)=>pd(a.exam)-pd(b.exam))[0];
+  const tk=ymd(t0f());let cols=[],mx=60;
+  for(let i=-6;i<=7;i++){
+    const d=t0f();d.setDate(d.getDate()+i);const k=ymd(d);
+    const act=sumv(S.done[k]),pl=i>=0?((p.days.find(x=>x.date===k)||{tasks:[]}).tasks.reduce((a,t)=>a+t.mins,0)):0;
+    cols.push({l:d.getDate(),act,pl});mx=Math.max(mx,act+pl);
+  }
+  return `<h2>الرئيسية</h2>${banner(p)}
+  <div class="grid"><div class="card stat"><b>${pc}%</b><span>التقدّم الكلي</span></div>
+  <div class="card stat"><b>${hm(rm)}</b><span>متبقٍ من المحاضرات</span></div>
+  <div class="card stat"><b>${nx?Math.round((pd(nx.exam)-t0f())/D)+' يوم':'—'}</b><span>${nx?'لامتحان '+E(nx.name):'لا امتحان قادم'}</span></div>
+  <div class="card stat"><b>${hm(sumv(S.done[tk]))}</b><span>دراسة اليوم الفعلية</span></div></div>
+  <div class="card"><h3>الدراسة اليومية: الفعلي (أخضر) والمخطط (ذهبي)، من 6 أيام ماضية إلى 7 قادمة</h3>
+  <div class="chart">${cols.map(c=>`<div title="${hm(c.act)} فعلي / ${hm(c.pl)} مخطط">
+  <i style="height:${c.pl/mx*100}%;background:var(--ac)"></i><i style="height:${c.act/mx*100}%;background:var(--pr)"></i>${c.l}</div>`).join('')}</div></div>
+  <div class="card"><h3>تقدّم المواد</h3>${cs.map(c=>{const t=tl(c),r=t?Math.round((t-rem(c))/t*100):0;
+  return `<div><span style="color:${E(c.color)}">●</span> ${E(c.name)} <span class="mu">${r}% · متبقٍ ${hm(rem(c))}</span><div class="bar"><i style="width:${r}%;background:${E(c.color)}"></i></div></div>`}).join('')}</div>`;
+}
+function vToday(){
+  const p=best(),tk=ymd(t0f());TT=[];
+  const dd=p.days[0]&&p.days[0].date===tk?p.days[0]:{tasks:[]};
+  const done=Object.entries(S.done[tk]||{});
+  const dm=sumv(S.done[tk]),pm=dd.tasks.reduce((a,t)=>a+t.mins,0),pc=(dm+pm)?Math.round(dm/(dm+pm)*100):0;
+  const label=k=>{const[a,b,c]=k.split('|');const co=S.courses.find(x=>x.id===(a==='r'?b:a));if(!co)return'';
+    return a==='r'?`مراجعة ${E(co.name)}`:`${E(co.name)} — ${E((co.lectures.find(l=>l.id===b)||{}).name||'')}`};
+  return `<h2>مهام اليوم — ${DAYS[new Date().getDay()]} ${tk}</h2>${S.courses.length?banner(p):''}
+  <div class="card"><div class="row"><span>المنجز <b>${hm(dm)}</b></span><span>المتبقي <b>${hm(pm)}</b></span><span>التقدّم <b>${pc}%</b></span></div><div class="bar"><i style="width:${pc}%"></i></div></div>
+  ${dd.tasks.map(t=>{TT.push(t);const i=TT.length-1;
+    return `<div class="task" style="border-inline-start-color:${E(t.c.color)}"><div><b>${t.t==='r'?'مراجعة: '+E(t.c.name):E(t.l.name)}</b><div class="mu">${t.t==='r'?'مراجعة قبل الامتحان':E(t.c.name)} · ${hm(t.mins)}</div></div>
+    <div class="row">${t.t==='l'?`<button data-a="start" data-i="${i}">ابدأ</button>`:''}<button class="p" data-a="done" data-i="${i}">تم</button>${t.t==='l'?`<button data-a="post" data-i="${i}">أجّل</button>`:''}</div></div>`}).join('')||`<div class="card">لا مهام مخططة اليوم${S.courses.length?' (قد يكون يوم راحة أو أُنجز كل شيء).':'. أضف مواد أولًا.'}</div>`}
+  ${done.map(([k,m])=>`<div class="task dn"><span>${label(k)}</span><span>${hm(m)}</span></div>`).join('')}`;
+}
+function vCourses(){
+  return `<h2>موادي</h2><div class="card"><h3>إضافة مادة</h3><div class="row">
+  <input id="cn" placeholder="اسم المادة"><input id="cc" type="color" value="#556b2f" title="اللون">
+  <label class="mu">الامتحان <input id="ce" type="date"></label>
+  <label class="mu">الأولوية <select id="cp"><option value="1">منخفضة</option><option value="2" selected>متوسطة</option><option value="3">عالية</option></select></label>
+  <button class="p" data-a="addc">أضف</button></div></div>
+  ${S.courses.map(c=>{const t=tl(c),r=t?Math.round((t-rem(c))/t*100):0;
+  return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="color:${E(c.color)}">${E(c.name)}</h3>
+  <div class="row"><button data-a="renc" data-c="${c.id}">إعادة تسمية</button><button class="d" data-a="delc" data-c="${c.id}">حذف المادة</button></div></div>
+  <div class="mu">الامتحان: ${E(c.exam)||'غير محدد'} · ${c.lectures.filter(l=>left(l)===0).length}/${c.lectures.length} محاضرة · الإجمالي ${hm(t)} · ${r}%</div>
+  <div class="bar"><i style="width:${r}%;background:${E(c.color)}"></i></div>
+  ${c.lectures.map((l,i)=>`<div class="lec"><input type="checkbox" ${left(l)===0?'checked':''} data-a="tog" data-c="${c.id}" data-l="${l.id}">
+  <span>${E(l.name)} <span class="mu">${hm(l.dur)}</span></span>
+  ${l.url?`<a href="${E(l.url)}" target="_blank" rel="noopener">فيديو</a>`:''}
+  <button data-a="up" data-c="${c.id}" data-n="${i}">↑</button><button data-a="dn" data-c="${c.id}" data-n="${i}">↓</button>
+  <button data-a="rnl" data-c="${c.id}" data-l="${l.id}">تعديل</button><button class="d" data-a="dell" data-c="${c.id}" data-l="${l.id}">حذف</button></div>`).join('')||'<div class="mu">لا محاضرات بعد.</div>'}
+  <div class="row" style="margin-top:10px"><input id="ln-${c.id}" placeholder="اسم المحاضرة"><input id="lh-${c.id}" type="number" min="0" placeholder="ساعات" style="width:80px"><input id="lm-${c.id}" type="number" min="0" max="59" placeholder="دقائق" style="width:80px"><input id="lu-${c.id}" placeholder="رابط الفيديو (اختياري)"><button class="p" data-a="addl" data-c="${c.id}">أضف محاضرة</button></div></div>`}).join('')}`;
+}
+function vExams(){
+  const p=best(),cs=S.courses.slice().sort((a,b)=>(a.exam||'9')<(b.exam||'9')?-1:1);
+  return `<h2>الامتحانات والمراجعة</h2>${cs.map(c=>{
+    const n=c.exam?Math.round((pd(c.exam)-t0f())/D):null;
+    const s=n===null?'بلا موعد':n<0?'انتهى':(p.short[c.id]>0?'خطر: الوقت لا يكفي':n<=3?'قريب جدًا':n<=14?'قريب':'مريح');
+    return `<div class="card row" style="justify-content:space-between"><div><b style="color:${E(c.color)}">${E(c.name)}</b><div class="mu">المراجعة المخططة: ${hm(revMins(c))} في آخر يومين · الحالة: ${s}</div></div>
+    <div class="row"><b>${n===null?'':n>=0?n+' يوم':''}</b><input type="date" value="${E(c.exam)}" data-a="exam" data-c="${c.id}"></div></div>`}).join('')||'<div class="card">أضف مواد أولًا.</div>'}
+  <div class="mu">تغيير موعد الامتحان يعيد توزيع الجدول تلقائيًا. المحاضرات تنتهي قبل الامتحان بيومين ويُخصَّص اليومان الأخيران للمراجعة.</div>`;
+}
+function summary(){
+  const p=best();
+  return JSON.stringify({اليوم:ymd(t0f()),الإعدادات:S.set,المواد:S.courses.map(c=>({الاسم:c.name,الامتحان:c.exam,نسبة_الإنجاز:tl(c)?Math.round((tl(c)-rem(c))/tl(c)*100):0,المتبقي_بالدقائق:rem(c),النقص_في_الجدول_بالدقائق:p.short[c.id]||0})),مهام_اليوم:(p.days[0]?p.days[0].tasks:[]).map(t=>({مادة:t.c.name,مهمة:t.t==='r'?'مراجعة':t.l.name,دقائق:t.mins})),الجدول_ممكن:isBad(p).length===0},null,1);
+}
+function vAI(){
+  return `<h2>المساعد الذكي (اختياري)</h2><div class="card"><div class="mu">يرسل المساعد ملخص بياناتك الحقيقية إلى Gemini ليجيب. الجدول نفسه يُحسب في المتصفح ولا يغيّره الذكاء الاصطناعي. يحتاج مفتاحًا في «الإعدادات».</div>
+  <textarea id="aq" placeholder="مثال: هل أنا متأخر؟ أي مادة تحتاج اهتمامًا أكثر؟"></textarea>
+  <div class="row"><button class="p" data-a="ask">اسأل</button></div></div><div class="card"><pre id="ao">—</pre></div>`;
+}
+function vSet(){
+  const s=S.set;
+  return `<h2>الإعدادات</h2><div class="card"><h3>ساعات الدراسة اليومية</h3><div class="row">
+  <label>الحد الأدنى <input id="smin" type="number" step="0.5" min="0" value="${s.min}" style="width:80px"></label>
+  <label>المتوسط <input id="savg" type="number" step="0.5" min="0" value="${s.avg}" style="width:80px"></label>
+  <label>الحد الأقصى <input id="smax" type="number" step="0.5" min="0" value="${s.max}" style="width:80px"></label></div>
+  <h3 style="margin-top:14px">نظام الدراسة</h3><div class="row"><select id="smode">
+  <option value="seq" ${s.mode==='seq'?'selected':''}>تتابعي: مادة كاملة ثم التي بعدها</option>
+  <option value="par" ${s.mode==='par'?'selected':''}>متوازٍ: عدة مواد كل يوم</option>
+  <option value="cus" ${s.mode==='cus'?'selected':''}>مخصص: حسب الأولوية</option></select>
+  <label>عدد المواد يوميًا (للمخصص) <input id="sper" type="number" min="1" value="${s.per}" style="width:70px"></label></div>
+  <h3 style="margin-top:14px">أيام الراحة</h3><div class="row">${DAYS.map((n,i)=>`<label><input type="checkbox" class="sr" value="${i}" ${s.rest.includes(i)?'checked':''}> ${n}</label>`).join('')}</div>
+  <div class="row" style="margin-top:14px"><button class="p" data-a="saves">احفظ الإعدادات</button></div></div>
+  <div class="card"><h3>مفتاح Gemini (اختياري)</h3><div class="row"><input id="sk" type="password" placeholder="AIza..." value="${E(localStorage.getItem('sfkey')||'')}"><button data-a="savek">احفظ المفتاح</button></div>
+  <div class="mu">يُحفظ في متصفحك فقط ولا يدخل ملف التصدير.</div></div>
+  <div class="card"><h3>بياناتك</h3><div class="row"><button data-a="exp">تصدير نسخة احتياطية</button><label class="b" style="cursor:pointer;border:1px solid var(--ln);padding:7px 12px;border-radius:7px">استيراد<input type="file" id="imp" accept=".json" hidden></label><button class="d" data-a="reset">مسح كل البيانات</button></div></div>`;
+}
+
+/* ---------- الأحداث ---------- */
+const findC=id=>S.courses.find(c=>c.id===id);
+function mm(id,k){const c=findC(id);return[c,c&&c.lectures.find(l=>l.id===k)]}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a]');if(!b||b.tagName==='INPUT'&&b.type==='date')return;
+  const a=b.dataset.a,c=findC(b.dataset.c),tk=ymd(t0f());
+  if(a==='nav'){V=b.dataset.v;return render()}
+  if(a==='addc'){const n=$('#cn').value.trim();if(!n)return toast('اكتب اسم المادة');
+    S.courses.push({id:uid(),name:n,color:$('#cc').value,exam:$('#ce').value,prio:+$('#cp').value,lectures:[]})}
+  else if(a==='renc'){const n=prompt('الاسم الجديد',c.name);if(!n||!n.trim())return;c.name=n.trim()}
+  else if(a==='delc'){if(!confirm('حذف المادة «'+c.name+'» وكل محاضراتها؟'))return;S.courses=S.courses.filter(x=>x!==c)}
+  else if(a==='addl'){const id=c.id,n=$('#ln-'+id).value.trim(),h=+$('#lh-'+id).value||0,m=+$('#lm-'+id).value||0;
+    if(!n)return toast('اكتب اسم المحاضرة');if(h*60+m<=0)return toast('أدخل مدة المحاضرة');
+    c.lectures.push({id:uid(),name:n,dur:h*60+m,url:$('#lu-'+id).value.trim(),done:0})}
+  else if(a==='tog'){const l=c.lectures.find(x=>x.id===b.dataset.l);l.done=b.checked?l.dur:0}
+  else if(a==='up'||a==='dn'){const i=+b.dataset.n,j=a==='up'?i-1:i+1;if(j<0||j>=c.lectures.length)return;[c.lectures[i],c.lectures[j]]=[c.lectures[j],c.lectures[i]]}
+  else if(a==='rnl'){const l=c.lectures.find(x=>x.id===b.dataset.l);const n=prompt('اسم المحاضرة',l.name);if(!n||!n.trim())return;l.name=n.trim();
+    const d=prompt('المدة بالدقائق',l.dur);if(d&&+d>0){l.dur=Math.round(+d);l.done=Math.min(l.done||0,l.dur)}}
+  else if(a==='dell'){if(!confirm('حذف المحاضرة؟'))return;c.lectures=c.lectures.filter(x=>x.id!==b.dataset.l)}
+  else if(a==='start'){const t=TT[+b.dataset.i];if(t.l.url)window.open(t.l.url,'_blank','noopener');else toast('ابدأ المحاضرة: '+t.l.name);return}
+  else if(a==='done'){const t=TT[+b.dataset.i];S.done[tk]=S.done[tk]||{};S.done[tk][t.k]=(S.done[tk][t.k]||0)+t.mins;
+    if(t.t==='l')t.l.done=Math.min(t.l.dur,(t.l.done||0)+t.mins)}
+  else if(a==='post'){S.post[TT[+b.dataset.i].l.id]=tk;toast('أُجّلت، وأُعيد توزيع الجدول تلقائيًا')}
+  else if(a==='saves'){
+    const n={min:+$('#smin').value,avg:+$('#savg').value,max:+$('#smax').value,mode:$('#smode').value,per:Math.max(1,+$('#sper').value||2),rest:[...document.querySelectorAll('.sr:checked')].map(x=>+x.value)};
+    if(!(n.min>=0&&n.min<=n.avg&&n.avg<=n.max&&n.max<=16))return toast('تأكد أن: الأدنى ≤ المتوسط ≤ الأقصى (حتى 16)');
+    const before=best(),old=S.set;S.set=n;const after=best();
+    const f=p=>{const bad=isBad(p).length,last=p.days.length;return (bad?'غير ممكن':'ممكن')+' · '+last+' يومًا حتى آخر امتحان'};
+    if(!confirm('تغيير كبير في الخطة.\nالحالي: '+f(before)+'\nالمقترح: '+f(after)+'\nهل تريد تطبيقه؟')){S.set=old;return}
+    toast('طُبّقت الإعدادات')}
+  else if(a==='savek'){localStorage.setItem('sfkey',$('#sk').value.trim());return toast('حُفظ المفتاح')}
+  else if(a==='exp'){const u=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));const x=document.createElement('a');x.href=u;x.download='studyflow-backup.json';x.click();return}
+  else if(a==='reset'){if(!confirm('سيُمسح كل شيء نهائيًا. هل صدّرت نسخة احتياطية؟'))return;S={courses:[],set:{min:3,max:5,avg:4,rest:[5],mode:'seq',per:2},done:{},post:{}}}
+  else if(a==='ask'){const q=$('#aq').value.trim(),k=localStorage.getItem('sfkey');if(!q)return;if(!k)return toast('أضف مفتاح Gemini في الإعدادات');
+    const o=$('#ao');o.textContent='جارٍ التفكير...';
+    try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key='+encodeURIComponent(k),{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({contents:[{parts:[{text:'أنت مساعد دراسة. أجب بالعربية اعتمادًا فقط على البيانات التالية، ولا تخترع أرقامًا، ولا تغيّر الجدول بل اشرحه.\nالبيانات:\n'+summary()+'\nالسؤال: '+q}]}]})});
+      const j=await r.json();o.textContent=j.error?('خطأ: '+j.error.message):(j.candidates&&j.candidates[0].content.parts.map(p=>p.text).join('')||'لا رد')}
+    catch(err){o.textContent='تعذّر الاتصال. تحقق من الإنترنت والمفتاح.'}return}
+  save();render();
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.a==='exam'){const c=findC(t.dataset.c);const old=best();c.exam=t.value;
+    if(!confirm('تغيير موعد امتحان «'+c.name+'» يعيد توزيع الجدول كله. تطبيق؟')){render();return}save();render()}
+  if(t.id==='imp'&&t.files[0]){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.courses)||!d.set)throw 0;
+    if(confirm('سيستبدل الاستيراد بياناتك الحالية. متابعة؟')){S=d;save();render();toast('تم الاستيراد')}}catch(x){toast('ملف غير صالح')}};r.readAsText(t.files[0])}
+});
+render();
+</script>
+</body>
+</html>
